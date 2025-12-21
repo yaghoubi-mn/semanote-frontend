@@ -1,0 +1,5 @@
+{
+  "name": "Semanote",
+  "description": "A beautiful note keeper app with a semantic-ready frontend, featuring secure multi-step authentication and a clean writing interface.",
+  "requestFramePermissions": []
+}
