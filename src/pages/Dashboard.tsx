@@ -1,27 +1,56 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import {
+  Layout,
+  Menu,
+  Input,
+  Button,
+  Card,
+  Avatar,
+  Dropdown,
+  Typography,
+  message,
+  Space,
+  Drawer,
+  List,
+  Tag,
+  Empty,
+  Modal,
+  Tooltip,
+  Affix
+} from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/mockApi';
 import { Note } from '../types';
-import { 
-  Plus, 
-  Search, 
-  Trash2, 
-  LogOut, 
-  Menu, 
-  X,
-  FileText,
-  Save
-} from 'lucide-react';
+import {
+  PlusOutlined,
+  SearchOutlined,
+  DeleteOutlined,
+  LogoutOutlined,
+  MenuOutlined,
+  FileTextOutlined,
+  SaveOutlined,
+  CheckCircleOutlined,
+  UserOutlined,
+  CloseOutlined,
+  EditOutlined,
+  MoreOutlined,
+  ExclamationCircleOutlined
+} from '@ant-design/icons';
+
+const { Header, Sider, Content } = Layout;
+const { Title, Text, Paragraph } = Typography;
+const { Search } = Input;
+const { confirm } = Modal;
 
 const Dashboard: React.FC = () => {
   const { user, logout } = useAuth();
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true); // Desktop default
+  const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Editor State
   const [editorTitle, setEditorTitle] = useState('');
@@ -74,14 +103,25 @@ const Dashboard: React.FC = () => {
 
   const handleDeleteNote = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm('Are you sure you want to delete this note?')) return;
-    try {
-      await api.deleteNote(id);
-      setNotes(notes.filter((n) => n.id !== id));
-      if (selectedNoteId === id) setSelectedNoteId(null);
-    } catch (error) {
-      console.error('Failed to delete note', error);
-    }
+    confirm({
+      title: 'Delete Note',
+      icon: <ExclamationCircleOutlined />,
+      content: 'Are you sure you want to delete this note? This action cannot be undone.',
+      okText: 'Delete',
+      okType: 'danger',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        try {
+          await api.deleteNote(id);
+          setNotes(notes.filter((n) => n.id !== id));
+          if (selectedNoteId === id) setSelectedNoteId(null);
+          message.success('Note deleted successfully');
+        } catch (error) {
+          console.error('Failed to delete note', error);
+          message.error('Failed to delete note');
+        }
+      },
+    });
   };
 
   // Debounced Auto-save
@@ -122,13 +162,31 @@ const Dashboard: React.FC = () => {
       (n.content || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // User menu items
+  const userMenuItems = [
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: 'Logout',
+      onClick: logout,
+    },
+  ];
+
   return (
-    <div className="flex h-screen overflow-hidden bg-white">
-      {/* Sidebar - Desktop */}
-      <aside
-        className={`${
-          isSidebarOpen ? 'w-80' : 'w-0'
-        } hidden md:flex flex-col border-r border-slate-200 bg-slate-50 transition-all duration-300 ease-in-out overflow-hidden`}
+    <Layout style={{ minHeight: '100vh' }}>
+      {/* Desktop Sidebar */}
+      <Sider
+        collapsible
+        collapsed={collapsed}
+        onCollapse={setCollapsed}
+        breakpoint="lg"
+        collapsedWidth={0}
+        trigger={null}
+        width={320}
+        style={{
+          background: '#ffffff',
+          borderRight: '1px solid #e2e8f0',
+        }}
       >
         <SidebarContent
           user={user}
@@ -139,103 +197,196 @@ const Dashboard: React.FC = () => {
           onDelete={handleDeleteNote}
           onSearch={setSearchQuery}
           onLogout={logout}
+          collapsed={collapsed}
         />
-      </aside>
+      </Sider>
 
-      {/* Mobile Menu Overlay */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 md:hidden flex">
-          <div className="relative w-4/5 max-w-xs bg-slate-50 h-full shadow-xl">
-             <button 
-                onClick={() => setMobileMenuOpen(false)}
-                className="absolute top-2 right-2 p-2 text-slate-500"
-             >
-                <X className="w-6 h-6" />
-             </button>
-             <SidebarContent
-                user={user}
-                notes={filteredNotes}
-                selectedNoteId={selectedNoteId}
-                onSelect={setSelectedNoteId}
-                onCreate={handleCreateNote}
-                onDelete={handleDeleteNote}
-                onSearch={setSearchQuery}
-                onLogout={logout}
-             />
-          </div>
-          <div className="flex-1 bg-black bg-opacity-50" onClick={() => setMobileMenuOpen(false)}></div>
-        </div>
-      )}
+      {/* Mobile Drawer */}
+      <Drawer
+        title={null}
+        placement="left"
+        open={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        width={280}
+        bodyStyle={{ padding: 0 }}
+        headerStyle={{ display: 'none' }}
+      >
+        <SidebarContent
+          user={user}
+          notes={filteredNotes}
+          selectedNoteId={selectedNoteId}
+          onSelect={(id) => {
+            setSelectedNoteId(id);
+            setMobileDrawerOpen(false);
+          }}
+          onCreate={handleCreateNote}
+          onDelete={handleDeleteNote}
+          onSearch={setSearchQuery}
+          onLogout={logout}
+          collapsed={false}
+        />
+      </Drawer>
 
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col h-full relative">
+      <Layout>
         {/* Header */}
-        <header className="h-14 border-b border-slate-200 flex items-center justify-between px-4 bg-white z-10">
-          <div className="flex items-center">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-md"
-            >
-              <Menu className="w-6 h-6" />
-            </button>
-            <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="hidden md:block p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-md"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          </div>
-          <div className="flex items-center space-x-2 text-sm text-slate-400">
-             {isSaving ? (
-                 <span className="flex items-center"><Save className="w-3 h-3 mr-1 animate-pulse"/> Saving...</span>
-             ) : (
-                 <span className="flex items-center"><CheckCircleIcon className="w-3 h-3 mr-1"/> Saved</span>
-             )}
-          </div>
-        </header>
-
-        {/* Editor Area */}
-        {selectedNoteId ? (
-          <div className="flex-1 overflow-y-auto">
-            <div className="max-w-3xl mx-auto px-6 py-8 md:py-12 min-h-full flex flex-col">
-              <input
+        <Affix offsetTop={0}>
+          <Header
+            style={{
+              background: '#ffffff',
+              borderBottom: '1px solid #e2e8f0',
+              padding: '0 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
+            }}
+          >
+            <Space>
+              <Button
                 type="text"
-                value={editorTitle}
-                onChange={(e) => handleEditorChange('title', e.target.value)}
-                placeholder="Untitled Note"
-                className="text-4xl font-bold text-slate-800 placeholder-slate-300 border-none focus:ring-0 bg-transparent w-full mb-4 px-0"
+                icon={<MenuOutlined />}
+                onClick={() => setMobileDrawerOpen(true)}
+                style={{ display: collapsed ? 'inline-flex' : 'none' }}
               />
-              <textarea
-                value={editorContent}
-                onChange={(e) => handleEditorChange('content', e.target.value)}
-                placeholder="Start typing..."
-                className="flex-1 w-full resize-none border-none focus:ring-0 bg-transparent text-lg text-slate-600 leading-relaxed font-serif outline-none px-0"
-                spellCheck={false}
+              <Button
+                type="text"
+                icon={<MenuOutlined />}
+                onClick={() => setCollapsed(!collapsed)}
+                style={{ display: collapsed ? 'none' : 'inline-flex' }}
+              />
+            </Space>
+
+            <Space>
+              {isSaving ? (
+                <Tag icon={<SaveOutlined />} color="processing">
+                  Saving...
+                </Tag>
+              ) : (
+                <Tag icon={<CheckCircleOutlined />} color="success">
+                  Saved
+                </Tag>
+              )}
+            </Space>
+          </Header>
+        </Affix>
+
+        {/* Main Content */}
+        <Content style={{ background: '#f8fafc', minHeight: 'calc(100vh - 64px)' }}>
+          {selectedNoteId ? (
+            <div style={{ maxWidth: 800, margin: '0 auto', padding: '48px 24px' }}>
+              <div style={{ marginBottom: 24 }}>
+                <Title
+                  level={1}
+                  editable={{
+                    onChange: (value) => handleEditorChange('title', value),
+                    triggerType: ['text'],
+                    icon: <EditOutlined />,
+                  }}
+                  style={{
+                    margin: 0,
+                    fontSize: '2.5rem',
+                    fontWeight: 700,
+                    border: 'none',
+                    background: 'transparent',
+                  }}
+                >
+                  {editorTitle || 'Untitled Note'}
+                </Title>
+              </div>
+
+              <Paragraph
+                editable={{
+                  onChange: (value) => handleEditorChange('content', value),
+                  triggerType: ['text'],
+                  icon: <EditOutlined />,
+                }}
+                style={{
+                  fontSize: '1.125rem',
+                  lineHeight: 1.7,
+                  color: '#374151',
+                  minHeight: '60vh',
+                  border: 'none',
+                  background: 'transparent',
+                }}
+                placeholder="Start typing your thoughts..."
+              >
+                {editorContent}
+              </Paragraph>
+            </div>
+          ) : (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '60vh',
+              padding: '48px 24px',
+              textAlign: 'center'
+            }}>
+              <Empty
+                image={
+                  <div style={{
+                    width: 120,
+                    height: 120,
+                    borderRadius: 16,
+                    background: 'linear-gradient(135deg, #dbeafe 0%, #e9d5ff 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 24,
+                    position: 'relative'
+                  }}>
+                    <FileTextOutlined style={{ fontSize: 48, color: '#2563eb' }} />
+                    <div style={{
+                      position: 'absolute',
+                      top: -8,
+                      right: -8,
+                      width: 24,
+                      height: 24,
+                      borderRadius: '50%',
+                      background: 'linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}>
+                      <PlusOutlined style={{ fontSize: 12, color: 'white' }} />
+                    </div>
+                  </div>
+                }
+                description={
+                  <div>
+                    <Title level={2} style={{ color: '#374151', marginBottom: 16 }}>
+                      Welcome to Semanote
+                    </Title>
+                    <Text style={{ fontSize: 16, color: '#6b7280', maxWidth: 400, display: 'block', marginBottom: 24 }}>
+                      Select a note from the sidebar or create a new one to start capturing your thoughts
+                    </Text>
+                    <Button
+                      type="primary"
+                      size="large"
+                      icon={<PlusOutlined />}
+                      onClick={handleCreateNote}
+                      style={{
+                        background: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
+                        border: 'none',
+                        height: 48,
+                        fontSize: 16,
+                        fontWeight: 600,
+                        borderRadius: 12,
+                      }}
+                    >
+                      Create Your First Note
+                    </Button>
+                  </div>
+                }
               />
             </div>
-          </div>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
-            <FileText className="w-16 h-16 mb-4 opacity-20" />
-            <p className="text-lg">Select a note to view</p>
-            <button 
-                onClick={handleCreateNote}
-                className="mt-4 text-primary hover:underline text-sm font-medium"
-            >
-                Or create a new one
-            </button>
-          </div>
-        )}
-      </main>
-    </div>
+          )}
+        </Content>
+      </Layout>
+    </Layout>
   );
 };
-
-// Sub-components for cleaner file
-
-const CheckCircleIcon = ({ className }: { className?: string }) => (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-)
 
 interface SidebarProps {
   user: any;
@@ -246,6 +397,7 @@ interface SidebarProps {
   onDelete: (id: string, e: React.MouseEvent) => void;
   onSearch: (q: string) => void;
   onLogout: () => void;
+  collapsed: boolean;
 }
 
 const SidebarContent: React.FC<SidebarProps> = ({
@@ -256,86 +408,203 @@ const SidebarContent: React.FC<SidebarProps> = ({
   onCreate,
   onDelete,
   onSearch,
-  onLogout
+  onLogout,
+  collapsed
 }) => {
   return (
-    <div className="flex flex-col h-full w-full">
+    <div style={{
+      display: 'flex',
+      flexDirection: 'column',
+      height: '100%',
+      background: '#ffffff'
+    }}>
       {/* User Info */}
-      <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-white">
-        <div className="flex items-center space-x-3 overflow-hidden">
-          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold shrink-0">
-            {user?.full_name?.charAt(0) || 'U'}
-          </div>
-          <div className="truncate">
-            <p className="text-sm font-medium text-slate-900 truncate">{user?.full_name}</p>
-            <p className="text-xs text-slate-500 truncate">{user?.email}</p>
-          </div>
+      <div style={{
+        padding: '24px 16px',
+        borderBottom: '1px solid #e2e8f0',
+        background: 'linear-gradient(135deg, #f8fafc 0%, #ffffff 100%)'
+      }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: collapsed ? 0 : 16
+        }}>
+          <Space>
+            <Avatar
+              size="large"
+              style={{
+                background: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
+                fontWeight: 600
+              }}
+            >
+              {user?.full_name?.charAt(0) || 'U'}
+            </Avatar>
+            {!collapsed && (
+              <div>
+                <Text strong style={{ display: 'block', fontSize: 14 }}>
+                  {user?.full_name}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {user?.email}
+                </Text>
+              </div>
+            )}
+          </Space>
+          {!collapsed && (
+            <Button
+              type="text"
+              icon={<LogoutOutlined />}
+              onClick={onLogout}
+              style={{ color: '#64748b' }}
+            />
+          )}
         </div>
-        <button onClick={onLogout} className="text-slate-400 hover:text-slate-600">
-          <LogOut className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Search & Add */}
-      <div className="p-4 space-y-3">
-        <button
-          onClick={onCreate}
-          className="w-full flex items-center justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
-        >
-          <Plus className="w-4 h-4 mr-2" /> New Note
-        </button>
-        <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Search className="h-4 w-4 text-slate-400" />
-          </div>
-          <input
-            type="text"
-            className="block w-full pl-10 pr-3 py-2 border border-slate-300 rounded-md leading-5 bg-white placeholder-slate-400 focus:outline-none focus:placeholder-slate-500 focus:ring-1 focus:ring-primary focus:border-primary sm:text-sm"
-            placeholder="Search notes..."
-            onChange={(e) => onSearch(e.target.value)}
-          />
-        </div>
+      <div style={{ padding: '16px' }}>
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={onCreate}
+            block
+            style={{
+              background: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
+              border: 'none',
+              height: 40,
+              fontWeight: 600,
+              borderRadius: 8
+            }}
+          >
+            {!collapsed && 'New Note'}
+          </Button>
+
+          {!collapsed && (
+            <Search
+              placeholder="Search notes..."
+              onChange={(e) => onSearch(e.target.value)}
+              style={{ borderRadius: 8 }}
+            />
+          )}
+        </Space>
       </div>
 
       {/* Note List */}
-      <div className="flex-1 overflow-y-auto scrollbar-hide">
+      <div style={{
+        flex: 1,
+        overflowY: 'auto',
+        padding: '8px'
+      }}>
         {notes.length === 0 ? (
-          <div className="text-center py-10 px-4 text-slate-400 text-sm">
-            No notes found. Create your first one!
-          </div>
+          <Empty
+            image={<FileTextOutlined style={{ fontSize: 48, color: '#cbd5e1' }} />}
+            description={
+              !collapsed ? (
+                <div>
+                  <Text type="secondary">No notes yet</Text>
+                  <br />
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    Create your first note to get started
+                  </Text>
+                </div>
+              ) : null
+            }
+            style={{ padding: '48px 0' }}
+          />
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {notes.map((note) => (
-              <li
-                key={note.id}
+          <List
+            dataSource={notes}
+            renderItem={(note) => (
+              <List.Item
+                style={{
+                  padding: 8,
+                  borderRadius: 8,
+                  marginBottom: 4,
+                  cursor: 'pointer',
+                  background: selectedNoteId === note.id
+                    ? 'linear-gradient(135deg, #eff6ff 0%, #f3e8ff 100%)'
+                    : '#ffffff',
+                  border: selectedNoteId === note.id ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                  transition: 'all 0.2s ease'
+                }}
                 onClick={() => onSelect(note.id)}
-                className={`group relative p-4 hover:bg-white cursor-pointer transition-colors ${
-                  selectedNoteId === note.id ? 'bg-white border-l-4 border-primary' : 'bg-transparent border-l-4 border-transparent'
-                }`}
+                actions={!collapsed ? [
+                  <Tooltip title="Delete note" key="delete">
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<DeleteOutlined />}
+                      onClick={(e) => onDelete(note.id, e)}
+                      danger
+                      style={{ opacity: 0.7 }}
+                      onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
+                      onMouseLeave={(e) => e.currentTarget.style.opacity = '0.7'}
+                    />
+                  </Tooltip>
+                ] : []}
               >
-                <div className="flex justify-between items-start">
-                    <h3 className={`text-sm font-medium truncate pr-6 ${selectedNoteId === note.id ? 'text-primary' : 'text-slate-800'}`}>
-                    {note.title || 'Untitled'}
-                    </h3>
-                </div>
-                <p className="mt-1 text-xs text-slate-500 line-clamp-2 h-8">
-                  {note.content || 'No additional text'}
-                </p>
-                <div className="mt-2 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400 flex items-center">
-                        {new Date(note.updated_at).toLocaleDateString()}
-                    </span>
-                    <button
-                    onClick={(e) => onDelete(note.id, e)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-500 transition-opacity"
-                    title="Delete note"
-                    >
-                    <Trash2 className="w-3 h-3" />
-                    </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                <List.Item.Meta
+                  title={
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
+                    }}>
+                      <Text
+                        strong
+                        style={{
+                          fontSize: 14,
+                          color: selectedNoteId === note.id ? '#2563eb' : '#0f172a',
+                          margin: 0,
+                          flex: 1,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {note.title || 'Untitled'}
+                      </Text>
+                      {selectedNoteId === note.id && (
+                        <div style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: '#2563eb',
+                          animation: 'pulse 2s infinite'
+                        }} />
+                      )}
+                    </div>
+                  }
+                  description={!collapsed && (
+                    <div>
+                      <Text
+                        type="secondary"
+                        style={{
+                          fontSize: 12,
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
+                          lineHeight: 1.4,
+                          marginBottom: 8
+                        }}
+                      >
+                        {note.content || 'No additional text'}
+                      </Text>
+                      <Tag size="small" style={{ fontSize: 10 }}>
+                        {new Date(note.updated_at).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric'
+                        })}
+                      </Tag>
+                    </div>
+                  )}
+                />
+              </List.Item>
+            )}
+          />
         )}
       </div>
     </div>
